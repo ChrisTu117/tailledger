@@ -30,7 +30,7 @@ TailLedger:
 Requires Node.js 20 or newer. There are no dependencies to install.
 
 ```bash
-git clone <this repo> && cd tailledger
+git clone https://github.com/ChrisTu117/tailledger.git && cd tailledger
 cp .env.example .env        # add your CoinGecko Analyst key
 npm start                   # http://localhost:8791
 ```
