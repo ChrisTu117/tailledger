@@ -89,7 +89,7 @@ function render(r, id) {
 }
 
 function renderSummary(r) {
-  const t = r.totals, n = r.naiveTotals;
+  const t = r.totals, n = r.dailyTotals;
   const from = new Date(r.fromMs).toISOString().slice(0, 10), to = new Date(r.toMs).toISOString().slice(0, 10);
   const s = $('#summary'); s.replaceChildren();
   s.append(el('p', { class: 'muted small', text: `Wallet ${r.wallet} · ${from} to ${to} · ${r.trades.length} trades · ${r.currency.toUpperCase()}` }));
@@ -98,10 +98,14 @@ function renderSummary(r) {
   const lines = el('ul', { class: 'facts' });
   lines.append(el('li', { text: `Gains ${money(t.gains)}, losses ${money(t.losses)} (first in, first out).` }));
   if (t.unknownCostProceeds > 0.005) lines.append(el('li', { text: `${money(t.unknownCostProceeds)} of sales were of tokens with no purchase in this period (received, airdropped or bought earlier). They are not counted as gain; you need their original cost.` }));
+  if (r.dailyTrades) {
+    const diff = n.gain - t.gain;
+    lines.append(el('li', { text: `Every trade is valued at the minute it happened. A tool that uses one price per day (the day's close) for these tokens would report ${money(n.gain)}: ${Math.abs(diff) < 0.005 ? 'the same' : `${money(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'}`}.` }));
+  }
   const bad = r.counts['wrong price'], chk = r.counts.check;
-  if (bad || chk) lines.append(el('li', { text: `${bad} trades had a wrong price on one side and ${chk} need a look. A tool that trusted the long-tail side's price would report ${money(n.gain)} instead: a difference of ${money(n.gain - t.gain)}.` }));
-  else lines.append(el('li', { text: 'Both sides of every trade agree; no price problems found.' }));
-  if (r.chain.checked) lines.append(el('li', { text: `${r.chain.checked} transactions fetched from Solana: ${r.chain.match} match the record exactly, ${r.chain.close} within tips and fees, ${r.chain.mismatch} differ.` }));
+  if (bad || chk) lines.append(el('li', { text: `${bad} trades have a price we would not trust and ${chk} need a look (see the list below).` }));
+  else lines.append(el('li', { text: 'No price problems found: every trade fits its market at that minute.' }));
+  if (r.chain.checked) lines.append(el('li', { text: `${r.chain.checked} transactions fetched from Solana: ${r.chain.match} match the record exactly, ${r.chain.close} match once tips, platform fees or a route hop are counted, ${r.chain.mismatch} differ.` }));
   s.append(lines);
 }
 
@@ -135,15 +139,16 @@ function renderTrades(r) {
   const tb = $('#trades tbody'); tb.replaceChildren();
   const only = $('#filter').value === 'doubt';
   const rows = r.trades.filter((t) => !only || t.conf.level <= 1);
-  if (!rows.length) tb.append(el('tr', {}, el('td', { colspan: 8, class: 'muted', text: only ? 'Nothing to check: every price agrees.' : 'No trades.' })));
+  if (!rows.length) tb.append(el('tr', {}, el('td', { colspan: 9, class: 'muted', text: only ? 'Nothing to check: every price agrees.' : 'No trades.' })));
   for (const t of rows.slice(-300).reverse()) {
     const label = t.conf.label;
-    const chain = t.chain ? { match: 'matches', close: 'close (tips/fees)', mismatch: 'differs', error: 'not reachable' }[t.chain.status] : 'not checked';
+    const chain = t.chain ? { match: 'matches', close: 'matches after fees', mismatch: 'differs', error: 'not reachable' }[t.chain.status] : 'not checked';
     const tr = el('tr', {},
       el('td', { text: new Date(t.time).toISOString().slice(0, 16).replace('T', ' ') }),
       el('td', { text: `${amt(t.sold.amount)} ${tok(t.sold)}`, title: t.sold.mint }),
       el('td', { text: `${amt(t.bought.amount)} ${tok(t.bought)}`, title: t.bought.mint }),
       el('td', { class: 'num', text: money(t.value) }),
+      el('td', { class: 'num small', text: t.dailyGapPct == null ? '' : `${t.dailyGapPct > 0 ? '+' : ''}${t.dailyGapPct.toFixed(0)}%`, title: 'How far that day\'s closing price was from the price this trade actually got' }),
       el('td', { text: t.basis === 'average' ? 'both sides' : `${t.basis === 'sold' ? tok(t.sold) : tok(t.bought)} side` }),
       el('td', {}, el('span', { class: `badge c-${label.replace(' ', '-')}`, text: LABELS[label] }), t.conf.reasons.length ? el('div', { class: 'small muted', text: t.conf.reasons.join('; ') }) : ''),
       el('td', { class: 'small', text: chain }),
@@ -154,14 +159,14 @@ function renderTrades(r) {
 
 function renderHoldings(r) {
   const tb = $('#holdings tbody'); tb.replaceChildren();
-  const list = (r.balances?.data?.attributes?.balances || r.balances?.data || []).map((b) => b.attributes || b);
+  const list = r.balances?.data?.attributes?.balances || [];
   const rows = [];
   for (const b of list) {
-    const liq = num(b.liquidity_usd ?? b.reserve_in_usd);
-    const val = num(b.value_usd ?? b.balance_usd);
-    const amount = num(b.balance ?? b.amount);
+    const liq = num(b.total_reserve_in_usd);
+    const val = num(b.value_usd);
+    const amount = num(b.balance);
     if (liq != null && val != null && val > 0.01 && (liq < 1000 || val > liq * 0.1)) {
-      rows.push([b.symbol || short(b.address || b.token_address), amount, val, liq, liq < 1000 ? 'pool under $1,000' : 'holding is over 10% of pool liquidity']);
+      rows.push([b.symbol || short(b.address), amount, val, liq, liq < 1000 ? 'pool under $1,000' : 'holding is over 10% of pool liquidity']);
     }
   }
   $('#holdCard').hidden = !rows.length;

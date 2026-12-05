@@ -55,30 +55,39 @@ export async function tokenInfo(mints, { cgFn = cg } = {}) {
 
 async function minuteCandle(poolAddr, tokenMint, timeMs, cgFn) {
   const t = Math.floor(timeMs / 60_000) * 60; // start of the trade's minute
-  const q = new URLSearchParams({ aggregate: '1', before_timestamp: String(t + 60), limit: '1', currency: 'usd', token: tokenMint });
+  const q = new URLSearchParams({ aggregate: '1', before_timestamp: String(t + 60), limit: '3', currency: 'usd', token: tokenMint });
   const r = await cgFn(`/onchain/networks/${NET}/pools/${poolAddr}/ohlcv/minute?${q}`, { ttlMs: 24 * 60 * 60_000 }).catch(() => null);
-  const row = r?.data?.attributes?.ohlcv_list?.find((c) => c[0] === t) || r?.data?.attributes?.ohlcv_list?.[0];
+  // Only the trade's own minute counts; a neighbouring candle is not evidence.
+  const row = r?.data?.attributes?.ohlcv_list?.find((c) => c[0] === t);
   if (!row) return null;
   const [ts, open, high, low, close, volume] = row;
   return { ts: ts * 1000, open, high, low, close, volumeUsd: volume };
 }
 
-// Pick which transactions to check on chain: every trade we already doubt,
-// then a deterministic sample of the rest.
+// The UTC day's closing price for the token in that pool: the number a tool
+// that uses daily prices would put on this trade. For today, the latest price.
+async function dayClose(poolAddr, tokenMint, timeMs, cgFn) {
+  const d = Math.floor(timeMs / 86_400_000) * 86_400;
+  const q = new URLSearchParams({ aggregate: '1', before_timestamp: String(d + 86_400), limit: '2', currency: 'usd', token: tokenMint });
+  const r = await cgFn(`/onchain/networks/${NET}/pools/${poolAddr}/ohlcv/day?${q}`, { ttlMs: 6 * 60 * 60_000 }).catch(() => null);
+  const row = r?.data?.attributes?.ohlcv_list?.find((c) => c[0] === d);
+  if (!row) return null;
+  return { day: d * 1000, close: row[4], high: row[2], low: row[3], complete: Date.now() >= (d + 86_400) * 1000 };
+}
+
+// Pick which transactions to check on chain: trades we already doubt first,
+// then an even spread of the rest, `size` in total.
 export function chainSample(trades, size) {
   const byTx = new Map();
   for (const t of trades) { const a = byTx.get(t.txHash) || []; a.push(t); byTx.set(t.txHash, a); }
   const txs = [...byTx.keys()];
+  if (size === Infinity) return { byTx, pick: txs };
   const doubtful = txs.filter((h) => byTx.get(h).some((t) => t.conf && t.conf.level <= 1));
-  const rest = txs.filter((h) => !doubtful.includes(h)).sort();
-  const pick = [...doubtful];
-  const step = rest.length / Math.max(1, size);
-  for (let i = 0; pick.length < size + doubtful.length && i < rest.length; i++) {
-    const k = Math.floor(i * step);
-    if (k >= rest.length) break;
-    if (!pick.includes(rest[k])) pick.push(rest[k]);
-  }
-  return { byTx, pick: size === Infinity ? txs : pick };
+  const rest = txs.filter((h) => !doubtful.includes(h));
+  const pick = doubtful.slice(0, size);
+  const need = size - pick.length;
+  for (let i = 0; i < need && i < rest.length; i++) pick.push(rest[Math.floor((i * rest.length) / Math.min(need, rest.length))]);
+  return { byTx, pick: [...new Set(pick)] };
 }
 
 export async function buildReport({
@@ -89,8 +98,6 @@ export async function buildReport({
 
   progress('Fetching trades from CoinGecko');
   const rawAll = await fetchWalletTrades(wallet, fromMs, toMs, { includeAnomalous: true, cgFn, onPage: (n) => progress(`Fetching trades from CoinGecko (${n})`) });
-  const rawClean = await fetchWalletTrades(wallet, fromMs, toMs, { includeAnomalous: false, cgFn });
-  const clean = new Set(rawClean.map((t) => t.id));
 
   const mints = rawAll.flatMap((t) => [t.attributes.from_token_address, t.attributes.to_token_address]);
   progress('Looking up tokens');
@@ -102,7 +109,6 @@ export async function buildReport({
 
   const trades = rawAll.map((r) => {
     const t = normalizeCgTrade(r, symbols);
-    t.anomalous = t.anomalous || !clean.has(r.id);
     t.v = valueTrade(t, { listed });
     return t;
   }).sort((a, b) => a.time - b.time);
@@ -111,8 +117,10 @@ export async function buildReport({
   let done = 0;
   await pool(trades, 6, async (t) => {
     if (t.v.tail) {
-      t.candle = await minuteCandle(t.pool, t[t.v.tail].mint, t.time, cgFn);
+      const mint = t[t.v.tail].mint;
+      [t.candle, t.daily] = await Promise.all([minuteCandle(t.pool, mint, t.time, cgFn), dayClose(t.pool, mint, t.time, cgFn)]);
       t.candleDevPct = candleDeviationPct(t.v.impliedTailPriceUsd, t.candle);
+      if (t.daily && t.v.impliedTailPriceUsd) t.dailyGapPct = ((t.daily.close - t.v.impliedTailPriceUsd) / t.v.impliedTailPriceUsd) * 100;
     }
     t.conf = confidence({ ...t.v, candleDevPct: t.candleDevPct, chain: null, anomalous: t.anomalous });
     if (++done % 10 === 0) progress(`Checking prices (${done}/${trades.length})`);
@@ -123,11 +131,14 @@ export async function buildReport({
   const chain = { checked: 0, match: 0, close: 0, mismatch: 0, errors: 0, size };
   if (rpcUrl && size > 0) {
     const { byTx, pick } = chainSample(trades, size);
+    // Latest USD price per token, from the trades, to reconcile routes.
+    const prices = new Map();
+    for (const t of trades) for (const x of [t.sold, t.bought]) if (x.priceUsd > 0) prices.set(x.mint, x.priceUsd);
     for (const [i, h] of pick.entries()) {
       progress(`Checking transactions on Solana (${i + 1}/${pick.length})`);
       try {
         const flows = walletFlows(await getTransaction(rpcUrl, h), wallet);
-        const res = compareFlows(expectedFlows(byTx.get(h)), flows);
+        const res = compareFlows(expectedFlows(byTx.get(h)), flows, prices);
         for (const t of byTx.get(h)) t.chain = res;
         chain.checked++; chain[res.status]++;
       } catch (e) {
@@ -143,13 +154,14 @@ export async function buildReport({
   for (const t of trades) {
     t.fx = fx.rateAt(t.time);
     t.value = t.v.valueUsd != null ? t.v.valueUsd * t.fx : null;
-    // What a tool would get if it trusted the other (long-tail) side's price.
-    const otherUsd = t.v.basis === 'sold' ? t.v.boughtUsd : t.v.basis === 'bought' ? t.v.soldUsd : t.v.valueUsd;
-    t.naiveValue = otherUsd != null ? otherUsd * t.fx : t.value;
+    // What a tool using daily prices would put on this trade: the long-tail
+    // token's amount at that day's closing price.
+    const dailyUsd = t.daily && t.v.tail ? t[t.v.tail].amount * t.daily.close : null;
+    t.dailyValue = dailyUsd != null ? dailyUsd * t.fx : t.value;
   }
 
   const ledger = runFifo(trades);
-  const naive = runFifo(trades.map((t) => ({ ...t, value: t.naiveValue })));
+  const daily = runFifo(trades.map((t) => ({ ...t, value: t.dailyValue })));
   const usdLedger = runFifo(trades.map((t) => ({ ...t, value: t.v.valueUsd })));
 
   progress('Comparing with CoinGecko wallet PnL');
@@ -163,7 +175,8 @@ export async function buildReport({
     wallet, currency, fromMs, toMs, generatedAt: new Date().toISOString(),
     counts, chain,
     totals: ledger.totals,
-    naiveTotals: naive.totals,
+    dailyTotals: daily.totals,
+    dailyTrades: trades.filter((t) => t.daily).length,
     byToken: byToken(ledger.disposals),
     usdByToken: byToken(usdLedger.disposals),
     disposals: ledger.disposals,
@@ -181,7 +194,8 @@ function slimTrade(t) {
     valueUsd: t.v.valueUsd, soldUsd: t.v.soldUsd, boughtUsd: t.v.boughtUsd, basis: t.v.basis, legGapPct: t.v.legGapPct,
     tail: t.v.tail, impliedTailPriceUsd: t.v.impliedTailPriceUsd,
     candle: t.candle || null, candleDevPct: t.candleDevPct ?? null,
-    chain: t.chain ? { status: t.chain.status, rows: t.chain.rows, error: t.chain.error } : null,
-    conf: t.conf, fx: t.fx, value: t.value, naiveValue: t.naiveValue,
+    chain: t.chain ? { status: t.chain.status, rows: t.chain.rows, route: t.chain.route, error: t.chain.error } : null,
+    daily: t.daily || null, dailyGapPct: t.dailyGapPct ?? null,
+    conf: t.conf, fx: t.fx, value: t.value, dailyValue: t.dailyValue,
   };
 }

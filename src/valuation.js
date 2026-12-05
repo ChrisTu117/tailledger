@@ -46,7 +46,7 @@ export function normalizeCgTrade(raw, symbols = new Map()) {
     kind: a.kind,
     sold: { mint: a.from_token_address, symbol: symbols.get(a.from_token_address) || null, amount: num(a.from_token_amount), priceUsd: num(a.price_from_in_usd) },
     bought: { mint: a.to_token_address, symbol: symbols.get(a.to_token_address) || null, amount: num(a.to_token_amount), priceUsd: num(a.price_to_in_usd) },
-    anomalous: !!a.anomalous || !!raw.anomalous,
+    anomalous: a.is_anomalous === true || a.anomalous === true,
   };
 }
 
@@ -98,8 +98,11 @@ export function confidence({ legGapPct, candleDevPct, chain, anomalous, bothTail
     else if (candleDevPct > THRESHOLDS.candleOk) worse(1, `price is ${candleDevPct.toFixed(1)}% outside that minute's market range`);
   }
   if (bothTail) worse(1, 'neither side is a stablecoin, SOL or a listed token');
-  if (chain === 'close') worse(1, 'SOL amount on chain differs slightly (tips or platform fees)');
-  if (chain !== 'match' && level === 3) level = 2; // fine, but not checked on chain
+  // Amounts reconcile on chain once fees (in SOL or the token) or a route hop
+  // the records leave out are accounted for: a note, not a downgrade.
+  if (chain === 'close') reasons.push('matches on chain after tips, platform fees or a hop through another token');
+  const chainOk = chain === 'match' || chain === 'close';
+  if (!chainOk && level === 3) level = 2; // fine, but not checked on chain
   const label = ['wrong price', 'check', 'ok', 'verified'][level];
   return { level, label, reasons };
 }

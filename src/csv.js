@@ -21,9 +21,9 @@ export function disposalsCsv(report) {
 
 export function tradesCsv(report) {
   const cur = report.currency.toUpperCase();
-  const rows = [line(['date_utc', 'sold_token', 'sold_mint', 'sold_amount', 'sold_value_usd', 'bought_token', 'bought_mint', 'bought_amount', 'bought_value_usd', 'valued_from', 'value_usd', `usd_to_${cur}`, `value_${cur}`, 'sides_differ_pct', 'outside_minute_range_pct', 'onchain_check', 'price_confidence', 'why', 'dex', 'pool', 'tx_signature'])];
+  const rows = [line(['date_utc', 'sold_token', 'sold_mint', 'sold_amount', 'sold_value_usd', 'bought_token', 'bought_mint', 'bought_amount', 'bought_value_usd', 'valued_from', 'value_usd', `usd_to_${cur}`, `value_${cur}`, 'sides_differ_pct', 'outside_minute_range_pct', 'day_close_vs_trade_pct', 'onchain_check', 'price_confidence', 'why', 'dex', 'pool', 'tx_signature'])];
   for (const t of report.trades) {
-    rows.push(line([iso(t.time), t.sold.symbol, t.sold.mint, t.sold.amount, t.soldUsd, t.bought.symbol, t.bought.mint, t.bought.amount, t.boughtUsd, t.basis, t.valueUsd, t.fx, t.value, t.legGapPct, t.candleDevPct, t.chain?.status || 'not checked', t.conf?.label, (t.conf?.reasons || []).join('; '), t.dex, t.pool, t.txHash]));
+    rows.push(line([iso(t.time), t.sold.symbol, t.sold.mint, t.sold.amount, t.soldUsd, t.bought.symbol, t.bought.mint, t.bought.amount, t.boughtUsd, t.basis, t.valueUsd, t.fx, t.value, t.legGapPct, t.candleDevPct, t.dailyGapPct, t.chain?.status || 'not checked', t.conf?.label, (t.conf?.reasons || []).join('; '), t.dex, t.pool, t.txHash]));
   }
   return rows.join('\n') + '\n';
 }

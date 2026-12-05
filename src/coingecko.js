@@ -8,7 +8,9 @@ const BASES = {
 };
 
 export function cgConfig(env = process.env) {
-  if (env.COINGECKO_PRO_API_KEY) return { plan: 'pro', base: BASES.pro, header: ['x-cg-pro-api-key', env.COINGECKO_PRO_API_KEY] };
+  // LONG_TAIL_API_KEY: the hackathon key, if it lives in the environment instead of .env.
+  const pro = env.COINGECKO_PRO_API_KEY || env.LONG_TAIL_API_KEY;
+  if (pro) return { plan: 'pro', base: BASES.pro, header: ['x-cg-pro-api-key', pro] };
   if (env.COINGECKO_DEMO_API_KEY) return { plan: 'demo', base: BASES.demo, header: ['x-cg-demo-api-key', env.COINGECKO_DEMO_API_KEY] };
   return { plan: 'public', base: BASES.public, header: null };
 }

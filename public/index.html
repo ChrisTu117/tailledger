@@ -9,7 +9,7 @@
 <body>
 <header>
   <h1>TailLedger</h1>
-  <p class="tag">Your Solana trading gains in your own currency, with every price checked. Long-tail tokens often carry a wrong price, and a wrong price means a wrong tax number.</p>
+  <p class="tag">Your Solana trading gains in your own currency, every trade valued at the minute it happened and checked. Long-tail tokens can move 5x in a day, so tools that use one price per day can get your gains badly wrong.</p>
 </header>
 
 <main>
@@ -65,7 +65,7 @@
       <div class="row-between"><h2>Trades</h2>
         <label class="small">Show <select id="filter"><option value="all">all</option><option value="doubt" selected>only ones to check</option></select></label>
       </div>
-      <div class="table-wrap"><table id="trades"><thead><tr><th>When (UTC)</th><th>Gave</th><th>Got</th><th class="num">Value</th><th>Valued from</th><th>Price check</th><th>On Solana</th><th></th></tr></thead><tbody></tbody></table></div>
+      <div class="table-wrap"><table id="trades"><thead><tr><th>When (UTC)</th><th>Gave</th><th>Got</th><th class="num">Value</th><th class="num" title="How far that day's closing price was from the price this trade got">Day close vs trade</th><th>Valued from</th><th>Price check</th><th>On Solana</th><th></th></tr></thead><tbody></tbody></table></div>
       <div class="row">
         <a id="dlDisposals" class="button">Download gains (CSV)</a>
         <a id="dlTrades" class="button secondary">Download all trades with checks (CSV)</a>
