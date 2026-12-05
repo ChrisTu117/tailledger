@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TailLedger: Solana gains you can check</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>TailLedger</h1>
+  <p class="tag">Your Solana trading gains in your own currency, with every price checked. Long-tail tokens often carry a wrong price, and a wrong price means a wrong tax number.</p>
+</header>
+
+<main>
+  <section class="card" id="inputCard">
+    <form id="form">
+      <div class="row">
+        <button type="button" id="connect">Connect wallet</button>
+        <span class="or">or</span>
+        <input id="wallet" placeholder="Paste a Solana address" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="row">
+        <label>Period
+          <select id="period">
+            <option value="year" selected>This calendar year</option>
+            <option value="lastyear">Last calendar year</option>
+            <option value="90d">Last 90 days</option>
+            <option value="30d">Last 30 days</option>
+          </select>
+        </label>
+        <label>Currency <select id="currency"></select></label>
+        <label title="Each checked transaction is fetched from Solana and its amounts compared with the trade record">Check on Solana
+          <select id="chainCheck">
+            <option value="0">none</option>
+            <option value="5">doubtful trades + 5</option>
+            <option value="20" selected>doubtful trades + 20</option>
+            <option value="all">every trade</option>
+          </select>
+        </label>
+        <button id="go">Build report</button>
+      </div>
+      <p class="muted small">Read-only: TailLedger never asks your wallet to sign anything. Connecting only reads your public address.</p>
+    </form>
+    <div id="progress" class="muted" hidden></div>
+    <div id="error" class="error" hidden></div>
+  </section>
+
+  <div id="out" hidden>
+    <section class="card" id="summary"></section>
+
+    <section class="card">
+      <h2>Can you trust each price?</h2>
+      <p class="muted">Every trade has two sides, and both should be worth the same. We value each trade from its more reliable side (a stablecoin, then SOL, then a token CoinGecko lists), and check it against what that pool actually traded at in that minute. Some transactions are also fetched from Solana to confirm the amounts.</p>
+      <div id="confBar" class="confbar"></div>
+      <div id="confLegend" class="legend"></div>
+    </section>
+
+    <section class="card">
+      <h2>Where the result came from</h2>
+      <div class="table-wrap"><table id="tokens"><thead><tr><th>Token</th><th class="num">Sales</th><th class="num">Received</th><th class="num">Paid</th><th class="num">Gain or loss</th><th class="num">Sold with no known cost</th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <section class="card">
+      <div class="row-between"><h2>Trades</h2>
+        <label class="small">Show <select id="filter"><option value="all">all</option><option value="doubt" selected>only ones to check</option></select></label>
+      </div>
+      <div class="table-wrap"><table id="trades"><thead><tr><th>When (UTC)</th><th>Gave</th><th>Got</th><th class="num">Value</th><th>Valued from</th><th>Price check</th><th>On Solana</th><th></th></tr></thead><tbody></tbody></table></div>
+      <div class="row">
+        <a id="dlDisposals" class="button">Download gains (CSV)</a>
+        <a id="dlTrades" class="button secondary">Download all trades with checks (CSV)</a>
+      </div>
+    </section>
+
+    <section class="card" id="holdCard">
+      <h2>Holdings you may not be able to sell</h2>
+      <p class="muted">Tokens still in the wallet whose market has thinned out. Their "value" is a price nobody may pay; keep this as evidence if you need to show a token became worthless.</p>
+      <div class="table-wrap"><table id="holdings"><thead><tr><th>Token</th><th class="num">Amount</th><th class="num">Value at last price (USD)</th><th class="num">Pool liquidity (USD)</th><th>Note</th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <section class="card">
+      <h2>Compared with CoinGecko's wallet PnL</h2>
+      <p class="muted">CoinGecko computes its own realized PnL for this wallet. Ours uses FIFO over the period you chose and values each trade from its reliable side, so the two can differ; large gaps usually point at a mispriced token.</p>
+      <div class="table-wrap"><table id="cgcmp"><thead><tr><th>Token</th><th class="num">Our realized (USD, FIFO, this period)</th><th class="num">CoinGecko realized (USD)</th><th class="num">CoinGecko avg buy</th><th class="num">CoinGecko avg sell</th></tr></thead><tbody></tbody></table></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <p><a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a>: wallet trades, token prices, pool candles, wallet PnL and balances, exchange rates. Transactions checked against Solana mainnet. This is not tax advice; check your country's rules.</p>
+</footer>
+<script src="/app.js" type="module"></script>
+</body>
+</html>

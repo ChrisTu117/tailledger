@@ -1,0 +1,15 @@
+{
+  "name": "tailledger",
+  "version": "0.1.0",
+  "description": "Solana wallet gains in your own currency, with every long-tail price checked (CoinGecko API + Solana).",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "sample": "node src/server.js --sample",
+    "test": "node --test test/*.test.js",
+    "verify": "node scripts/verify-live.js",
+    "record-sample": "node scripts/record-sample.js"
+  }
+}
