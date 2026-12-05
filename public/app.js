@@ -77,7 +77,7 @@ async function run() {
 function render(r, id) {
   last = r; cur = r.currency;
   $('#out').hidden = false;
-  if (r.sample) { $('#wallet').value = r.wallet; $('#currency').value = r.currency; }
+  if (r.sample) { $('#wallet').value = r.wallet; $('#currency').value = r.currency; $('#period').value = '30d'; }
   renderSummary(r);
   renderConfidence(r);
   renderTokens(r);
@@ -96,16 +96,16 @@ function renderSummary(r) {
   const verb = t.gain >= 0 ? 'gained' : 'lost';
   s.append(el('h2', { class: 'big', text: `This wallet ${verb} ${money(Math.abs(t.gain))} on ${t.disposals} sales.` }));
   const lines = el('ul', { class: 'facts' });
-  lines.append(el('li', { text: `Gains ${money(t.gains)}, losses ${money(t.losses)} (first in, first out).` }));
+  lines.append(el('li', { text: `Gains ${money(t.gains)}, losses ${money(Math.abs(t.losses))} (first in, first out).` }));
   if (t.unknownCostProceeds > 0.005) lines.append(el('li', { text: `${money(t.unknownCostProceeds)} of sales were of tokens with no purchase in this period (received, airdropped or bought earlier). They are not counted as gain; you need their original cost.` }));
   if (r.dailyTrades) {
     const diff = n.gain - t.gain;
     lines.append(el('li', { text: `Every trade is valued at the minute it happened. A tool that uses one price per day (the day's close) for these tokens would report ${money(n.gain)}: ${Math.abs(diff) < 0.005 ? 'the same' : `${money(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'}`}.` }));
   }
   const bad = r.counts['wrong price'], chk = r.counts.check;
-  if (bad || chk) lines.append(el('li', { text: `${bad} trades have a price we would not trust and ${chk} need a look (see the list below).` }));
+  if (bad || chk) lines.append(el('li', { text: `${bad} trades disagree with the market or the chain (we would not trust them as recorded) and ${chk} need a look; see the list below.` }));
   else lines.append(el('li', { text: 'No price problems found: every trade fits its market at that minute.' }));
-  if (r.chain.checked) lines.append(el('li', { text: `${r.chain.checked} transactions fetched from Solana: ${r.chain.match} match the record exactly, ${r.chain.close} match once tips, platform fees or a route hop are counted, ${r.chain.mismatch} differ.` }));
+  if (r.chain.checked) lines.append(el('li', { text: `${r.chain.checked} transactions fetched from Solana: ${r.chain.match} match the record exactly, ${r.chain.close} match once tips, platform fees or a route hop are counted, ${r.chain.mismatch} ${r.chain.mismatch === 1 ? 'differs' : 'differ'}.` }));
   s.append(lines);
 }
 
@@ -114,7 +114,7 @@ function renderConfidence(r) {
   const total = r.trades.length || 1;
   const bar = $('#confBar'); bar.replaceChildren();
   const leg = $('#confLegend'); leg.replaceChildren();
-  const what = { verified: 'prices agree and amounts confirmed on Solana', ok: 'prices agree', check: 'small disagreement', 'wrong price': 'one side is clearly wrong; valued from the other side' };
+  const what = { verified: 'prices agree and amounts confirmed on Solana', ok: 'prices agree', check: 'small disagreement', 'wrong price': 'the minute\'s market, CoinGecko\'s anomaly flag or the Solana transaction disagrees with the record' };
   for (const k of order) {
     const c = r.counts[k] || 0;
     if (c) bar.append(el('span', { class: `seg c-${k.replace(' ', '-')}`, style: `flex:${c}`, title: `${k}: ${c}` }));

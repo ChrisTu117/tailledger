@@ -46,6 +46,18 @@ npm test         # unit tests, offline
 npm run verify   # live: checks against sources independent of TailLedger, writes docs/verification.md
 ```
 
+## How it was checked
+
+`npm run verify` runs live checks against sources outside TailLedger's own code and writes [docs/verification.md](docs/verification.md). The last run (5 December 2026, a public trading-bot wallet, 37 trades in 30 days) passed 30 of 30:
+
+- exchange rates for CNY, EUR and JPY on six dates within 0.4% of the ECB reference rates;
+- the realized gains of three tokens, worked out trade by trade from CoinGecko's raw records by a separate, plain FIFO in the script, equal the report's to the cent;
+- for three sales, the token amount read straight from the Solana transaction's token balances equals the trade records;
+- all 35 long-tail prices sit inside their pool's one-minute candle;
+- for tokens bought and fully sold in the period, our realized gain is within $0.03 of CoinGecko's wallet PnL.
+
+The same run shows why the checks matter. One transaction is recorded by CoinGecko as a sale of cbBTC, but on Solana the wallet paid 1.5 SOL and no cbBTC moved. TailLedger marks both records "differs", and CoinGecko's PnL shows a $103.64 cbBTC gain that the chain does not support. A tool using daily closing prices would have put this wallet's 30-day result at -$181.02 instead of -$104.92.
+
 ## How CoinGecko API is used
 
 | Endpoint | Used for |
