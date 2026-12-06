@@ -4,6 +4,8 @@
 
 Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-tail) (CoinGecko API × Superteam), Consumer track. All code was written from 5 December 2026.
 
+**Demo video (2:28):** https://youtu.be/FEYPw-tXpMA
+
 ![Summary and price checks](docs/screenshot-summary.png)
 
 ## The problem
